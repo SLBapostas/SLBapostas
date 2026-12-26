@@ -1,0 +1,40 @@
+# Backup mensal do SLB Apostas enviado por email
+# Onde pôr no GitHub: .github/workflows/backup-mensal.yml
+name: Backup mensal por email
+
+on:
+  schedule:
+    - cron: '0 8 1 * *'      # dia 1 de cada mês, às 08:00 (UTC)
+  workflow_dispatch:         # permite correr à mão (botão "Run workflow")
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descarregar os dados do Supabase
+        run: |
+          DATA=$(date -u +%Y-%m-%d)
+          echo "DATA=$DATA" >> "$GITHUB_ENV"
+          mkdir -p backup
+          curl -fsS "https://zswgqvsjgayfzsudrsao.supabase.co/rest/v1/gamestate?id=eq.1&select=*" \
+            -H "apikey: sb_publishable_G0xunfGkQukS14CWRBnDLw_hdhwfmSH" \
+            -o raw.json
+          # mesmo formato do backup descarregado no admin
+          jq '{aplicacao: "SLB Apostas", exportado_em: (now | todate), dados: .[0]}' raw.json > "backup/slb-apostas-backup-${DATA}.json"
+          jq -e '.dados.id == 1' "backup/slb-apostas-backup-${DATA}.json" > /dev/null
+
+      - name: Enviar por email
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          to: ${{ secrets.MAIL_TO }}
+          from: SLB Apostas <${{ secrets.MAIL_USERNAME }}>
+          subject: Backup SLB Apostas — ${{ env.DATA }}
+          body: |
+            Backup mensal automático do SLB Apostas (${{ env.DATA }}).
+            O ficheiro JSON segue em anexo.
+          attachments: backup/*.json
